@@ -1,6 +1,9 @@
+
 fastapi
-uvicorn
+uvicorn[standard]
 python-multipart
-python-dotenv
 pillow
+python-dotenv
 requests
+sqlalchemy
+google-generativeai
