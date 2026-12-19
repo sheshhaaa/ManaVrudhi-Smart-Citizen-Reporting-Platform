@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ManaVrudhi — Smart Citizen Reporting Dashboard</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js & QRCode.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== NAVY TOP HEADER ==================== -->
+    <header class="top-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-logo">MV</div>
+          <div>
+            <h1 class="brand-title">ManaVrudhi</h1>
+            <p class="brand-sub" data-i18n="tagline">Smart Citizen Reporting & Accountability</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <div class="topbar-search">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="globalSearchInput" placeholder="Search complaint ID..." onkeydown="if(event.key==='Enter'){quickTrack(this.value);switchTab('track');}" />
+          </div>
+
+          <div class="lang-switch" role="group" aria-label="Language Switch">
+            <button id="btnLangEn" class="lang-btn active" onclick="setLanguage('en')">EN</button>
+            <button id="btnLangTe" class="lang-btn" onclick="setLanguage('te')">తెలుగు</button>
+          </div>
+
+          <button id="themeToggle" class="icon-btn" onclick="toggleTheme()" title="Toggle Theme">🌙</button>
+
+          <div id="userChip" class="user-chip hidden">
+            <span id="userChipName">Citizen</span>
+            <span id="userChipPoints" class="points-pill">0 pts</span>
+            <button class="logout-mini" onclick="logoutUser()" title="Logout">✕</button>
+          </div>
+
+          <button id="openLoginBtn" class="btn btn-primary btn-sm" onclick="openLoginModal()" data-i18n="loginBtn">Login / OTP</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== APP BODY (SIDEBAR + WORKSPACE) ==================== -->
+    <div class="app-body">
+      <!-- Slim Left Vertical Sidebar (EXACT ORDER) -->
+      <aside class="sidebar">
+        <nav class="nav-tabs sidebar-nav">
+          <button class="nav-tab active" data-tab="overview" onclick="switchTab('overview')">
+            <span class="side-icon">▦</span>
+            <span class="side-label" data-i18n="tabOverview">Overview</span>
+          </button>
+          <button class="nav-tab" data-tab="report" onclick="switchTab('report')">
+            <span class="side-icon">📝</span>
+            <span class="side-label" data-i18n="tabReport">Reports</span>
+          </button>
+          <button class="nav-tab" data-tab="analytics" onclick="switchTab('analytics')">
+            <span class="side-icon">📊</span>
+            <span class="side-label" data-i18n="tabAnalytics">Analytics</span>
+          </button>
+          <button class="nav-tab" data-tab="track" onclick="switchTab('track')">
+            <span class="side-icon">🔍</span>
+            <span class="side-label" data-i18n="tabTrack">Track ID</span>
+          </button>
+          <button class="nav-tab" data-tab="nearby" onclick="switchTab('nearby')">
+            <span class="side-icon">📍</span>
+            <span class="side-label" data-i18n="tabNearby">Nearby Issues</span>
+          </button>
+          <button class="nav-tab" data-tab="officer" onclick="switchTab('officer')">
+            <span class="side-icon">🛡️</span>
+            <span class="side-label">Officer Portal</span>
+          </button>
+          <button class="nav-tab" data-tab="help" onclick="switchTab('help')">
+            <span class="side-icon">🤖</span>
+            <span class="side-label" data-i18n="tabHelp">AI Help</span>
+          </button>
+        </nav>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main class="main-content">
+        <!-- ==================== TAB 0: OVERVIEW DASHBOARD (1st Image Layout) ==================== -->
+        <section id="tab-overview" class="tab-panel active">
+          <div class="subbar">
+            <h2 class="page-title">My dashboard</h2>
+            <div class="subbar-actions">
+              <button class="btn btn-primary" onclick="switchTab('report')">+ Report Issue</button>
+              <select id="overviewFilterStatus" class="compact-select" onchange="loadOverviewDashboard()">
+                <option value="All">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Auto-Escalated">Auto-Escalated</option>
+                <option value="Resolved">Resolved</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Row 1: Map (70%) + Service Requests (30%) -->
+          <div class="overview-row-top">
+            <div class="card map-card">
+              <div id="overviewMap" class="overview-map"></div>
+              <div class="map-legend">
+                <div class="legend-item"><span class="dot navy"></span> Potholes</div>
+                <div class="legend-item"><span class="dot blue"></span> Streetlights</div>
+                <div class="legend-item"><span class="dot sky"></span> Garbage</div>
+                <div class="legend-item"><span class="dot red"></span> Escalated</div>
+              </div>
+            </div>
+
+            <div class="card requests-card">
+              <div class="card-head">
+                <h3>Service requests</h3>
+                <button class="btn btn-outline btn-xs" onclick="loadOverviewDashboard()">↻</button>
+              </div>
+              <div class="service-search-wrap">
+                <input type="text" id="serviceRequestSearch" class="service-search-input" placeholder="Search requests..." oninput="filterServiceRequests()" />
+              </div>
+              <div id="serviceRequestsList" class="requests-list">
+                <p class="muted-text">Loading requests...</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 2: Issues Breakdown (Donut) + Report Volume (Bar) + KPI Stack -->
+          <div class="overview-row-bottom">
+            <div class="card chart-card">
+              <h3>Issues Breakdown</h3>
+              <div class="donut-wrap">
+                <canvas id="overviewDonutChart"></canvas>
+              </div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="card-head">
+                <h3>Report Volume</h3>
+                <select id="overviewRange" class="compact-select" onchange="loadOverviewDashboard()">
+                  <option value="all">Past month</option>
+                  <option value="30d">Last 30 Days</option>
+                  <option value="7d">Last 7 Days</option>
+                </select>
+              </div>
+              <div class="bar-wrap">
+                <canvas id="overviewBarChart"></canvas>
+              </div>
+            </div>
+
+            <div class="kpi-stack">
+              <div class="kpi-dark-card">
+                <span class="kpi-caption">Total Issues Reported</span>
+                <div class="kpi-big-num" id="kpiTotalReported">0</div>
+                <span class="kpi-sub">Total Issues Reported</span>
+              </div>
+              <div class="kpi-light-card">
+                <span class="kpi-caption">Issues Resolved Today</span>
+                <div class="kpi-big-num dark" id="kpiResolvedTotal">0</div>
+                <span class="kpi-sub muted-text">Verified & Closed</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 1: REPORT ISSUE (2nd Image Layout) ==================== -->
+        <section id="tab-report" class="tab-panel">
+          <div class="panel-header">
+            <h2 data-i18n="reportHeading">Report a Civic Issue</h2>
+            <p data-i18n="reportSub">Select category, upload photo for AI verification, pin location & get a 6-digit tracking ID.</p>
+          </div>
+
+          <form id="reportForm" class="card form-card" onsubmit="submitComplaint(event)">
+            <!-- Step 1: Category -->
+            <div class="form-section">
+              <label class="section-label" data-i18n="selectCategory">1. Select Issue Category (10 Categories)</label>
+              <div id="categoryGrid" class="category-grid"></div>
+              <input type="hidden" id="selectedCategory" value="Potholes" required />
+            </div>
+
+            <!-- Step 2: Details + Voice -->
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="issueTitle" data-i18n="issueTitleLabel">Issue Title</label>
+                <input type="text" id="issueTitle" placeholder="e.g., Deep pothole near bus stand" required />
+              </div>
+
+              <div class="form-group">
+                <label data-i18n="priorityLabel">Priority Level</label>
+                <div class="priority-group">
+                  <button type="button" class="priority-btn" data-priority="Low" onclick="selectPriority('Low')" data-i18n="prioLow">Low</button>
+                  <button type="button" class="priority-btn active" data-priority="Medium" onclick="selectPriority('Medium')" data-i18n="prioMed">Medium</button>
+                  <button type="button" class="priority-btn" data-priority="High" onclick="selectPriority('High')" data-i18n="prioHigh">High</button>
+                </div>
+                <input type="hidden" id="selectedPriority" value="Medium" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-row">
+                <label for="issueDesc" data-i18n="descLabel">Description</label>
+                <button type="button" id="voiceBtn" class="btn btn-outline btn-xs" onclick="toggleVoiceInput()">
+                  🎤 <span data-i18n="voiceBtn">Voice-to-Report</span>
+                </button>
+              </div>
+              <textarea id="issueDesc" rows="3" placeholder="Describe the issue clearly or tap Voice-to-Report..." required></textarea>
+            </div>
+
+            <!-- Step 3: Photo Upload + Delete + AI Verification -->
+            <div class="form-group">
+              <label data-i18n="photoLabel">2. Upload Issue Photo (AI Verified)</label>
+              <div class="upload-box" id="reportUploadBox">
+                <input type="file" id="issuePhoto" accept="image/*" onchange="handleReportPhoto(event)" />
+                <p class="upload-hint" data-i18n="uploadHint">Click to select or drop a photo of the civic issue</p>
+              </div>
+
+              <div id="reportPreviewWrap" class="preview-wrap hidden">
+                <img id="reportPreviewImg" src="" alt="Issue Preview" />
+                <button type="button" class="btn-delete-photo" onclick="clearReportPhoto()" data-i18n="deletePhoto">🗑️ Delete Photo</button>
+                <div id="aiVerifyBox" class="ai-verify-box hidden"></div>
+              </div>
+            </div>
+
+            <!-- Step 4: Location / GPS Map -->
+            <div class="form-group">
+              <div class="label-row">
+                <label data-i18n="locationLabel">3. Pin Exact Location</label>
+                <button type="button" class="btn btn-outline btn-xs" onclick="detectGPS()">
+                  📍 <span data-i18n="gpsBtn">Get Exact GPS</span>
+                </button>
+              </div>
+              <div id="reportMap" class="map-box"></div>
+              <div class="form-grid-2 mt-10">
+                <input type="text" id="issueAddress" value="Ghatkesar Main Road, Hyderabad" placeholder="Landmark / Address" required />
+                <input type="text" id="issueCoords" value="17.4512, 78.6819" readonly />
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="submitReportBtn" class="btn btn-primary btn-lg" data-i18n="submitBtn">Submit Complaint & Generate ID</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- ==================== TAB 2: TRACK ISSUE (5th Image Layout) ==================== -->
+        <section id="tab-track" class="tab-panel">
+          <div class="panel-header">
+            <h2 data-i18n="trackHeading">Track Complaint by 6-Digit ID</h2>
+            <p data-i18n="trackSub">Check live progress, SLA countdown, Before/After proof, or download your QR receipt.</p>
+          </div>
+
+          <div class="card search-card">
+            <div class="search-row">
+              <input type="text" id="trackInput" maxlength="6" placeholder="Enter 6-digit ID (e.g., 482910 or 604128)" />
+              <button class="btn btn-primary" onclick="trackComplaint()" data-i18n="searchBtn">Track</button>
+            </div>
+            <div class="sample-ids">
+              <span data-i18n="tryIds">Try sample IDs:</span>
+              <button class="chip-btn" onclick="quickTrack('482910')">482910 (Resolved)</button>
+              <button class="chip-btn" onclick="quickTrack('604128')">604128 (In Progress)</button>
+              <button class="chip-btn" onclick="quickTrack('341907')">341907 (Auto-Escalated)</button>
+            </div>
+          </div>
+
+          <div id="trackResult" class="mt-16"></div>
+        </section>
+
+        <!-- ==================== TAB 3: NEARBY ISSUES (6,7,8 Images Layout) ==================== -->
+        <section id="tab-nearby" class="tab-panel">
+          <div class="panel-header">
+            <h2 data-i18n="nearbyHeading">Nearby Civic Issues & Resolutions</h2>
+            <p data-i18n="nearbySub">Explore live reports, drag Before/After sliders on resolved cases, and upvote community issues.</p>
+          </div>
+
+          <div class="card filter-bar">
+            <select id="filterCategory" onchange="loadNearbyComplaints()">
+              <option value="All">All Categories</option>
+            </select>
+            <select id="filterStatus" onchange="loadNearbyComplaints()">
+              <option value="All">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Auto-Escalated">Auto-Escalated</option>
+              <option value="Resolved">Resolved</option>
+            </select>
+            <button class="btn btn-outline btn-sm" onclick="loadNearbyComplaints()">🔄 Refresh</button>
+          </div>
+
+          <div id="nearbyMap" class="map-box mb-16"></div>
+          <div id="nearbyGrid" class="issues-grid"></div>
+        </section>
+
+        <!-- ==================== TAB 4: ANALYTICS & LEADERBOARD (3rd & 4th Images Layout) ==================== -->
+        <section id="tab-analytics" class="tab-panel">
+          <div class="panel-header row-between">
+            <div>
+              <h2 data-i18n="analyticsHeading">Civic Analytics & Department Scorecard</h2>
+              <p data-i18n="analyticsSub">Live performance metrics, resolution rates, and top citizen contributors.</p>
+            </div>
+            <div class="time-filters">
+              <button class="filter-pill active" data-range="all" onclick="loadAnalytics('all')" data-i18n="rangeAll">All Time</button>
+              <button class="filter-pill" data-range="30d" onclick="loadAnalytics('30d')" data-i18n="range30">Last 30 Days</button>
+              <button class="filter-pill" data-range="7d" onclick="loadAnalytics('7d')" data-i18n="range7">Last 7 Days</button>
+            </div>
+          </div>
+
+          <div id="kpiGrid" class="kpi-grid"></div>
+
+          <div class="charts-grid mt-16">
+            <div class="card chart-card">
+              <h3 data-i18n="chartCat">Issues by Category</h3>
+              <canvas id="categoryChart"></canvas>
+            </div>
+            <div class="card chart-card">
+              <h3 data-i18n="chartStatus">Status Distribution</h3>
+              <canvas id="statusChart"></canvas>
+            </div>
+          </div>
+
+          <div class="charts-grid mt-16">
+            <div class="card">
+              <h3 data-i18n="deptScorecard">Department Scorecard</h3>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Department</th>
+                      <th>Total</th>
+                      <th>Resolved</th>
+                      <th>Rate</th>
+                      <th>Avg Rating</th>
+                    </tr>
+                  </thead>
+                  <tbody id="scorecardBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 data-i18n="leaderboardTitle">🏆 Top Citizen Contributors</h3>
+              <div id="leaderboardList" class="leaderboard-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 5: OFFICER PORTAL ==================== -->
+        <section id="tab-officer" class="tab-panel">
+          <div class="panel-header">
+            <h2>Municipal Officer Portal</h2>
+            <p>Update complaint status, upload completion proof (After-photo) for Before/After sliders, and resolve cases.</p>
+          </div>
+
+          <div id="officerLoginCard" class="card" style="max-width:420px;">
+            <h3>Officer Access</h3>
+            <div class="form-group mt-10">
+              <label>Officer Code</label>
+              <input type="password" id="officerCodeInput" placeholder="Enter demo code: ADMIN2026" />
+            </div>
+            <button class="btn btn-primary full-width" onclick="loginOfficer()">Unlock Queue</button>
+          </div>
+
+          <div id="officerQueueWrap" class="hidden">
+            <div class="card filter-bar">
+              <button class="btn btn-outline btn-sm" onclick="loadOfficerQueue()">🔄 Refresh Queue</button>
+              <button class="btn btn-outline btn-sm" onclick="logoutOfficer()">🔒 Lock</button>
+            </div>
+            <div id="officerQueueGrid" class="issues-grid"></div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 6: AI HELP ==================== -->
+        <section id="tab-help" class="tab-panel">
+          <div class="panel-header">
+            <h2 data-i18n="helpHeading">ManaVrudhi AI Assistant</h2>
+            <p data-i18n="helpSub">Ask about complaint tracking, SLA escalation rules, OTP login, or live platform stats.</p>
+          </div>
+
+          <div class="card chat-card">
+            <div id="chatMessages" class="chat-messages">
+              <div class="chat-bubble bot">Hello! I am the ManaVrudhi AI Assistant. How can I help you today?</div>
+            </div>
+            <div class="quick-prompts">
+              <button class="chip-btn" onclick="askQuickHelp('How do I track my complaint ID?')">How to track ID?</button>
+              <button class="chip-btn" onclick="askQuickHelp('How does SLA auto-escalation work?')">SLA Escalation?</button>
+              <button class="chip-btn" onclick="askQuickHelp('Show current resolved stats')">Current Stats</button>
+            </div>
+            <form class="chat-input-row" onsubmit="sendHelpMessage(event)">
+              <input type="text" id="helpInput" placeholder="Type your question..." required />
+              <button type="submit" class="btn btn-primary" data-i18n="sendBtn">Send</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== LOGIN OTP MODAL ==================== -->
+  <div id="loginModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="loginModalTitle">Citizen Login via OTP</h3>
+        <button class="close-btn" onclick="closeLoginModal()">✕</button>
+      </div>
+
+      <div id="otpStep1">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="loginName" placeholder="Your Name (e.g., Shesha Sai)" />
+        </div>
+        <div class="form-group">
+          <label>Mobile Number</label>
+          <input type="tel" id="loginPhone" placeholder="+91 9876543210" />
+        </div>
+        <div id="recaptcha-container" class="mb-16"></div>
+        <button class="btn btn-primary full-width" onclick="requestOTP()">Send OTP</button>
+      </div>
+
+      <div id="otpStep2" class="hidden">
+        <div id="demoOtpBanner" class="demo-otp-banner"></div>
+        <div class="form-group">
+          <label>Enter 6-Digit OTP</label>
+          <input type="text" id="loginOtpInput" maxlength="6" placeholder="123456" />
+        </div>
+        <button class="btn btn-primary full-width" onclick="verifyOTP()">Verify & Login</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== QR RECEIPT MODAL ==================== -->
+  <div id="receiptModal" class="modal hidden">
+    <div class="modal-card receipt-modal-card">
+      <div class="modal-head">
+        <h3>✅ Complaint Receipt</h3>
+        <button class="close-btn" onclick="closeReceiptModal()">✕</button>
+      </div>
+      <div id="receiptContent" class="receipt-box"></div>
+      <div id="receiptQrContainer" class="qr-center"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="downloadReceiptPNG()">⬇️ Download PNG Receipt</button>
+        <button class="btn btn-success" onclick="shareCurrentWhatsApp()">📲 Share on WhatsApp</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Firebase Auth Compat SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+
+  <!-- Main JS -->
+  <script src="/static/app.js"></script>
+</body>
+</html>
